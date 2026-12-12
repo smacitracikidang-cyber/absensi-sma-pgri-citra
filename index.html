@@ -48,9 +48,10 @@
       #printReport table { width:100%; border-collapse:collapse; font-size:9pt; }
       #printReport th, #printReport td { border:1px solid #333; padding:5px; text-align:left; }
       #printReport th { background:#e8eef7 !important; }
-      #printReport .sign { margin-top:35px; width:100%; display:flex; justify-content:flex-end; }
-      #printReport .sign div { width:220px; text-align:center; font-size:10pt; line-height:1.5; }
-      #printReport .sign .name { margin-top:65px; font-weight:bold; text-decoration:underline; }
+      #printReport .sign { margin-top:35px; width:100%; display:flex; justify-content:space-between; gap:24px; }
+      #printReport .signCol { width:46%; text-align:center; font-size:10pt; line-height:1.5; }
+      #printReport .sign .signatureSpace { height:65px; }
+      #printReport .sign .name { font-weight:bold; text-decoration:underline; }
       #printReport .sign .role { margin-top:2px; }
     }
 
@@ -479,11 +480,17 @@ function printRecap(){
   thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement('tbody');
   hasil.data.forEach((item,i)=>{const tr=document.createElement('tr');[i+1,item.jam,item.nama,item.kelas,item.sesi,item.status].forEach(v=>{const td=document.createElement('td');td.textContent=v==null?'':String(v);tr.appendChild(td);});tbody.appendChild(tr);});
   table.appendChild(tbody);report.appendChild(table);
-  const sign=document.createElement('div');sign.className='sign';const inner=document.createElement('div');
-  inner.appendChild(document.createTextNode('Cikidang, ................................'));
-  const role=document.createElement('div');role.className='role';role.textContent='Kepala Sekolah';inner.appendChild(role);
-  const name=document.createElement('div');name.className='name';name.textContent='Deni Herdiana Muhtar, S.Pd.';inner.appendChild(name);
-  sign.appendChild(inner);report.appendChild(sign);window.print();report.classList.add('hidden');
+  const sign=document.createElement('div');sign.className='sign';
+  const piket=document.createElement('div');piket.className='signCol';
+  const piketTitle=document.createElement('div');piketTitle.textContent='Guru/Petugas Piket';piket.appendChild(piketTitle);
+  const piketSpace=document.createElement('div');piketSpace.className='signatureSpace';piket.appendChild(piketSpace);
+  const piketName=document.createElement('div');piketName.textContent='( ........................................ )';piket.appendChild(piketName);
+  const kepala=document.createElement('div');kepala.className='signCol';
+  const mengetahui=document.createElement('div');mengetahui.textContent='Cikidang, .................................';kepala.appendChild(mengetahui);
+  const role=document.createElement('div');role.className='role';role.textContent='Mengetahui, Kepala Sekolah';kepala.appendChild(role);
+  const kepalaSpace=document.createElement('div');kepalaSpace.className='signatureSpace';kepala.appendChild(kepalaSpace);
+  const name=document.createElement('div');name.className='name';name.textContent='Deni Herdiana Muhtar, S.Pd.';kepala.appendChild(name);
+  sign.appendChild(piket);sign.appendChild(kepala);report.appendChild(sign);window.print();report.classList.add('hidden');
 }
 
 function resetForm(){
