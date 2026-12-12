@@ -35,6 +35,25 @@
     .status.show{display:block}.status.ok{background:#e8f7ef;color:#12643a}.status.err{background:#fff0ef;color:#a3231a}
     .small{font-size:11px;color:var(--muted);text-align:center;margin-top:16px}
     .hidden{display:none!important}
+  
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      body { background:#fff !important; color:#111 !important; }
+      body * { visibility:hidden !important; }
+      #printReport, #printReport * { visibility:visible !important; }
+      #printReport { display:block !important; position:absolute; left:0; top:0; width:100%; color:#111; background:#fff; font-family:Arial,sans-serif; }
+      #printReport h2 { text-align:center; margin:0 0 4px; font-size:16pt; }
+      #printReport h3 { text-align:center; margin:0 0 14px; font-size:12pt; }
+      #printReport .printMeta { margin:12px 0; font-size:10pt; }
+      #printReport table { width:100%; border-collapse:collapse; font-size:9pt; }
+      #printReport th, #printReport td { border:1px solid #333; padding:5px; text-align:left; }
+      #printReport th { background:#e8eef7 !important; }
+      #printReport .sign { margin-top:35px; width:100%; display:flex; justify-content:flex-end; }
+      #printReport .sign div { width:220px; text-align:center; font-size:10pt; line-height:1.5; }
+      #printReport .sign .name { margin-top:65px; font-weight:bold; text-decoration:underline; }
+      #printReport .sign .role { margin-top:2px; }
+    }
+
   </style>
 </head>
 <body>
@@ -58,6 +77,8 @@
     <button class="primary" id="loadRecap" type="button" onclick="loadRecap()">TAMPILKAN REKAP</button>
     <div id="recapSummary" style="margin-top:14px;font-size:13px;line-height:1.7"></div>
     <div id="recapTable" style="margin-top:12px;overflow-x:auto"></div>
+    <button class="primary hidden" id="printRecapBtn" type="button" onclick="printRecap()" style="margin-top:14px">🖨️ CETAK REKAP ABSENSI</button>
+    <div id="printReport" class="hidden"></div>
   </section>
 
   <section class="card">
@@ -414,10 +435,14 @@ async function loadRecap(){
     if(!hasil || !hasil.ok) throw new Error(hasil && hasil.error ? hasil.error : 'Rekap tidak dapat dimuat.');
     $('recapSummary').textContent=`Tanggal: ${hasil.tanggal} | Siswa masuk: ${hasil.jumlahMasuk} | Siswa pulang: ${hasil.jumlahPulang} | Total catatan: ${hasil.jumlahData}`;
     const data=Array.isArray(hasil.data)?hasil.data:[];
+    window.rekapTerakhir=hasil;
     if(data.length===0){
       $('recapTable').textContent='Belum ada data absensi pada tanggal tersebut.';
+      $('printRecapBtn').classList.add('hidden');
+      $('printReport').replaceChildren();
       return;
     }
+    $('printRecapBtn').classList.remove('hidden');
     const table=document.createElement('table');
     table.style.cssText='width:100%;border-collapse:collapse;';
     const thead=document.createElement('thead');
@@ -438,6 +463,27 @@ async function loadRecap(){
     tombol.disabled=false;
     tombol.textContent='TAMPILKAN REKAP';
   }
+}
+
+function printRecap(){
+  const hasil=window.rekapTerakhir;
+  if(!hasil || !Array.isArray(hasil.data) || hasil.data.length===0){ alert('Belum ada data rekap yang dapat dicetak.'); return; }
+  const report=$('printReport'); report.replaceChildren(); report.classList.remove('hidden');
+  const addText=(tag,txt,parent=report)=>{ const el=document.createElement(tag); el.textContent=txt; parent.appendChild(el); return el; };
+  addText('h2','SMA PGRI CITRA CIKIDANG');
+  addText('h3','LAPORAN REKAPITULASI ABSENSI SISWA');
+  const meta=document.createElement('div'); meta.className='printMeta';
+  meta.textContent=`Tanggal: ${hasil.tanggal} | Jumlah masuk: ${hasil.jumlahMasuk} | Jumlah pulang: ${hasil.jumlahPulang} | Total catatan: ${hasil.jumlahData}`; report.appendChild(meta);
+  const table=document.createElement('table'), thead=document.createElement('thead'), hr=document.createElement('tr');
+  ['No','Jam','Nama Siswa','Kelas','Sesi','Status'].forEach(v=>{const th=document.createElement('th');th.textContent=v;hr.appendChild(th);});
+  thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement('tbody');
+  hasil.data.forEach((item,i)=>{const tr=document.createElement('tr');[i+1,item.jam,item.nama,item.kelas,item.sesi,item.status].forEach(v=>{const td=document.createElement('td');td.textContent=v==null?'':String(v);tr.appendChild(td);});tbody.appendChild(tr);});
+  table.appendChild(tbody);report.appendChild(table);
+  const sign=document.createElement('div');sign.className='sign';const inner=document.createElement('div');
+  inner.appendChild(document.createTextNode('Cikidang, ................................'));
+  const role=document.createElement('div');role.className='role';role.textContent='Kepala Sekolah';inner.appendChild(role);
+  const name=document.createElement('div');name.className='name';name.textContent='Deni Herdiana Muhtar, S.Pd.';inner.appendChild(name);
+  sign.appendChild(inner);report.appendChild(sign);window.print();report.classList.add('hidden');
 }
 
 function resetForm(){
