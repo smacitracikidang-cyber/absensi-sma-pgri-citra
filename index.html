@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -104,7 +103,69 @@ let busy=false;
 let scanStarting=false;
 let scanHandled=false;
 
+// Alamat Web App Google Apps Script untuk koneksi ke Spreadsheet sekolah.
+const API_URL = 'https://script.google.com/macros/s/AKfycbzoE3OjFyeUJwwQ1ZTCgmWtl_fJbeptjRPG65BBdQJnoHQ4iBlAGvda5LUooC9QwRQZ/exec';
+
 const $=id=>document.getElementById(id);
+
+// Membaca data dari Apps Script melalui JSONP agar dapat dipanggil dari GitHub Pages.
+function callApi(params){
+  return new Promise((resolve,reject)=>{
+    const callback='absensiCallback_'+Date.now()+'_'+Math.floor(Math.random()*1000000);
+    const script=document.createElement('script');
+    const query=new URLSearchParams({...params,callback});
+    let finished=false;
+    const timer=setTimeout(()=>finish(new Error('Koneksi ke server habis waktu. Periksa internet lalu coba lagi.')),25000);
+    function finish(error,result){
+      if(finished)return;
+      finished=true;
+      clearTimeout(timer);
+      delete window[callback];
+      script.remove();
+      if(error)reject(error);else resolve(result);
+    }
+    window[callback]=result=>finish(null,result);
+    script.onerror=()=>finish(new Error('Tidak dapat terhubung ke Google Apps Script. Periksa URL Web App dan deployment.'));
+    script.src=API_URL+'?'+query.toString();
+    document.body.appendChild(script);
+  });
+}
+
+// Mengirim foto melalui form POST tersembunyi, lalu memeriksa hasilnya melalui JSONP.
+async function postAttendance(payload){
+  const requestId='att_'+Date.now()+'_'+Math.random().toString(36).slice(2,12);
+  const frame=document.createElement('iframe');
+  frame.name='absensi_post_'+requestId;
+  frame.style.display='none';
+  document.body.appendChild(frame);
+  const form=document.createElement('form');
+  form.method='POST';
+  form.action=API_URL;
+  form.target=frame.name;
+  form.acceptCharset='UTF-8';
+  form.style.display='none';
+  const fields={requestId,qrId:payload.qrId,session:payload.session,photo:payload.photo};
+  Object.entries(fields).forEach(([name,value])=>{
+    const input=document.createElement('textarea');
+    input.name=name;
+    input.value=value;
+    form.appendChild(input);
+  });
+  document.body.appendChild(form);
+  try{
+    form.submit();
+    for(let i=0;i<60;i++){
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      const result=await callApi({action:'status',requestId});
+      if(result && result.ok){return result.data;}
+      if(result && result.error){throw new Error(result.error);}
+    }
+    throw new Error('Server belum memberi konfirmasi. Periksa tab ABSENSI sebelum mencoba mengirim ulang agar tidak terjadi absensi ganda.');
+  }finally{
+    form.remove();
+    setTimeout(()=>frame.remove(),1000);
+  }
+}
 
 function setClock(){
   $('clock').textContent=new Intl.DateTimeFormat('id-ID',{
@@ -178,32 +239,30 @@ async function onScanSuccess(decodedText){
   clearMessage();
   const qr=String(decodedText).trim();
 
-  google.script.run
-    .withSuccessHandler(async student=>{
-      if(!student || !student.qrId){
-        scanHandled=false;
-        message('Data QR tidak ditemukan. Periksa QR_ID pada DATA_SISWA.','err');
-        return;
-      }
-      currentStudent=student;
-      $('studentName').textContent=student.nama||'';
-      $('studentClass').textContent=student.kelas||'';
-      $('studentNis').textContent=student.nis||'';
-      $('studentSession').textContent=selectedSession;
-      $('studentCard').classList.add('show');
-      $('photoCard').classList.add('show');
-      $('sendSection').classList.add('show');
-      resetPhoto();
-      message('QR berhasil dikenali. Menyalakan kamera depan untuk swafoto...','ok');
-      await openSelfieCamera();
-    })
-    .withFailureHandler(err=>{
-      scanHandled=false;
-      message(err.message||String(err),'err');
-      $('startScan').classList.remove('hidden');
-      $('startScan').disabled=false;
-    })
-    .getStudent(qr);
+  message('QR terbaca. Sedang mencari data siswa...','ok');
+  try{
+    const response=await callApi({action:'student',qrId:qr});
+    if(!response || !response.ok || !response.data || !response.data.qrId){
+      throw new Error(response && response.error ? response.error : 'Data QR tidak ditemukan. Periksa QR_ID pada DATA_SISWA.');
+    }
+    const student=response.data;
+    currentStudent=student;
+    $('studentName').textContent=student.nama||'';
+    $('studentClass').textContent=student.kelas||'';
+    $('studentNis').textContent=student.nis||'';
+    $('studentSession').textContent=selectedSession;
+    $('studentCard').classList.add('show');
+    $('photoCard').classList.add('show');
+    $('sendSection').classList.add('show');
+    resetPhoto();
+    message('QR berhasil dikenali. Menyalakan kamera depan untuk swafoto...','ok');
+    await openSelfieCamera();
+  }catch(err){
+    scanHandled=false;
+    message(err.message||String(err),'err');
+    $('startScan').classList.remove('hidden');
+    $('startScan').disabled=false;
+  }
 }
 
 async function openSelfieCamera(){
@@ -277,29 +336,26 @@ function sendAttendance(){
   $('sendBtn').disabled=true;
   $('sendBtn').textContent='MENGIRIM...';
 
-  google.script.run
-    .withSuccessHandler(res=>{
-      message('BERHASIL! '+(res.nama||currentStudent.nama)+
-        ' • Kelas '+(res.kelas||currentStudent.kelas)+
-        ' • '+(res.session||selectedSession)+
-        (res.jam?' • '+res.jam:'')+
-        '. Data dan foto sudah tersimpan.','ok');
-      $('sendBtn').textContent='ABSENSI TERSIMPAN';
-      currentStudent=null;
-      selfieData='';
-      setTimeout(()=>resetForm(),3500);
-    })
-    .withFailureHandler(err=>{
-      message(err.message||String(err),'err');
-      busy=false;
-      $('sendBtn').disabled=false;
-      $('sendBtn').textContent='✓ KIRIM ABSENSI';
-    })
-    .submitAttendance({
-      qrId:currentStudent.qrId,
-      session:selectedSession,
-      photo:selfieData
-    });
+  postAttendance({
+    qrId:currentStudent.qrId,
+    session:selectedSession,
+    photo:selfieData
+  }).then(res=>{
+    message('BERHASIL! '+(res.nama||currentStudent.nama)+
+      ' • Kelas '+(res.kelas||currentStudent.kelas)+
+      ' • '+(res.session||selectedSession)+
+      (res.jam?' • '+res.jam:'')+
+      '. Data dan foto sudah tersimpan.','ok');
+    $('sendBtn').textContent='ABSENSI TERSIMPAN';
+    currentStudent=null;
+    selfieData='';
+    setTimeout(()=>resetForm(),3500);
+  }).catch(err=>{
+    message(err.message||String(err),'err');
+    busy=false;
+    $('sendBtn').disabled=false;
+    $('sendBtn').textContent='✓ KIRIM ABSENSI';
+  });
 }
 
 function resetForm(){
