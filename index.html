@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root{--blue:#164b91;--blue2:#2168b7;--ink:#172b4d;--muted:#64748b;--bg:#eef4fb;--line:#dbe5f1}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);font-family:Arial,sans-serif;color:var(--ink)}
+    .wrap{max-width:520px;margin:0 auto;padding:14px 14px 30px}
+    .hero{background:linear-gradient(135deg,#123d79,#2168b7);color:white;border-radius:20px;padding:22px 18px;text-align:center;box-shadow:0 8px 22px #163d7022}
+    .crest{font-size:34px}.hero h1{font-size:21px;margin:8px 0 4px;letter-spacing:.3px}
+    .hero p{font-size:12px;margin:0;color:#d9e9ff}.date{margin-top:13px;font-size:12px;color:#e4efff}
+    .card{background:white;border:1px solid var(--line);border-radius:17px;padding:16px;margin-top:14px;box-shadow:0 3px 12px #1b47750a}
+    .label{font-size:12px;font-weight:bold;color:var(--muted);letter-spacing:.5px;margin-bottom:10px}
+    .sessions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .session{border:2px solid var(--line);border-radius:13px;padding:15px 8px;background:#fff;color:var(--ink);font-weight:bold;font-size:14px}
+    .session.active{border-color:var(--blue2);background:#eaf3ff;color:var(--blue)}
+    .session span{display:block;font-size:24px;margin-bottom:7px}
+    .primary{border:0;background:var(--blue2);color:white;border-radius:13px;padding:15px;width:100%;font-size:15px;font-weight:bold;cursor:pointer}
+    .primary:disabled{opacity:.45;cursor:not-allowed}
+    .secondary{border:1px solid var(--line);background:#fff;color:var(--blue);border-radius:12px;padding:12px;width:100%;font-weight:bold}
+    #reader{width:100%;overflow:hidden;border-radius:12px;min-height:10px}
+    #reader video{border-radius:12px}
+    .hint{font-size:12px;color:var(--muted);line-height:1.5;text-align:center;margin:9px 0 0}
+    .student{display:none}.student.show{display:block}
+    .studentName{font-size:19px;font-weight:bold;margin:4px 0 12px}
+    .row{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #edf1f6;font-size:13px}
+    .row b{color:var(--ink)}
+    .cameraBox{background:#0d1728;border-radius:13px;overflow:hidden;min-height:180px;display:flex;align-items:center;justify-content:center;color:white}
+    .cameraBox video,.cameraBox img{width:100%;display:block;max-height:380px;object-fit:cover}
+    .cameraBox canvas{display:none}
+    .status{display:none;padding:12px;border-radius:12px;margin-top:12px;font-size:13px;line-height:1.5}
+    .status.show{display:block}.status.ok{background:#e8f7ef;color:#12643a}.status.err{background:#fff0ef;color:#a3231a}
+    .small{font-size:11px;color:var(--muted);text-align:center;margin-top:16px}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="crest">🎓</div>
+    <h1>ABSENSI DIGITAL SISWA</h1>
+    <p>SMA PGRI CITRA CIKIDANG</p>
+    <div class="date" id="clock">Memuat tanggal...</div>
+  </header>
+
+  <section class="card">
+    <div class="label">1. PILIH JENIS ABSENSI</div>
+    <div class="sessions">
+      <button class="session active" id="btnMasuk" onclick="chooseSession('MASUK')"><span>🟢</span>ABSEN MASUK</button>
+      <button class="session" id="btnPulang" onclick="chooseSession('PULANG')"><span>🟠</span>ABSEN PULANG</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">2. SCAN QR CODE KARTU SISWA (KAMERA DEPAN)</div>
+    <div id="reader"></div>
+    <button class="primary" id="startScan" onclick="startScanner()">📷 MULAI / ULANGI SCAN QR</button>
+    <button class="secondary hidden" id="stopScan" onclick="stopScanner()">Hentikan kamera scan</button>
+    <p class="hint">Kamera depan akan aktif otomatis saat halaman dibuka. Arahkan QR Code ke kamera.</p>
+  </section>
+
+  <section class="card student" id="studentCard">
+    <div class="label">3. IDENTITAS SISWA</div>
+    <div class="studentName" id="studentName"></div>
+    <div class="row"><span>Kelas</span><b id="studentClass"></b></div>
+    <div class="row"><span>NISN / NIS</span><b id="studentNis"></b></div>
+    <div class="row"><span>Jenis absensi</span><b id="studentSession"></b></div>
+  </section>
+
+  <section class="card student" id="photoCard">
+    <div class="label">4. SWAFOTO SISWA (KAMERA DEPAN)</div>
+    <div class="cameraBox" id="cameraBox">
+      <span id="cameraHint">Menyiapkan kamera depan...</span>
+      <video id="video" autoplay playsinline muted class="hidden"></video>
+      <img id="preview" class="hidden" alt="Pratinjau swafoto">
+      <canvas id="canvas"></canvas>
+    </div>
+    <div style="height:10px"></div>
+    <button class="secondary" id="openCamera" onclick="openSelfieCamera()">Buka Kamera Depan</button>
+    <div style="height:8px"></div>
+    <button class="secondary hidden" id="takePhoto" onclick="takeSelfie()">AMBIL SWAFOTO</button>
+    <p class="hint">Setelah QR dikenali, kamera depan dibuka untuk mengambil foto siswa.</p>
+  </section>
+
+  <section class="student" id="sendSection">
+    <button class="primary" id="sendBtn" onclick="sendAttendance()" disabled>✓ KIRIM ABSENSI</button>
+  </section>
+
+  <div class="status" id="status"></div>
+  <div class="small">Data absensi tersimpan di Google Spreadsheet sekolah.</div>
+</div>
+
+<script>
+let selectedSession='MASUK';
+let scanner=null;
+let currentStudent=null;
+let selfieData='';
+let selfieStream=null;
+let busy=false;
+let scanStarting=false;
+let scanHandled=false;
+
+const $=id=>document.getElementById(id);
+
+function setClock(){
+  $('clock').textContent=new Intl.DateTimeFormat('id-ID',{
+    weekday:'long',day:'numeric',month:'long',year:'numeric',
+    hour:'2-digit',minute:'2-digit',second:'2-digit'
+  }).format(new Date());
+}
+setClock();
+setInterval(setClock,1000);
+
+function message(txt,type){
+  const el=$('status');
+  el.textContent=txt;
+  el.className='status show '+type;
+}
+function clearMessage(){ $('status').className='status'; }
+
+function chooseSession(s){
+  selectedSession=s;
+  $('btnMasuk').classList.toggle('active',s==='MASUK');
+  $('btnPulang').classList.toggle('active',s==='PULANG');
+  $('studentSession').textContent=s;
+  if(currentStudent) resetPhoto();
+}
+
+async function startScanner(){
+  if(scanStarting || (scanner && scanner.isScanning)) return;
+  clearMessage();
+  scanStarting=true;
+  $('startScan').disabled=true;
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error('Browser tidak menyediakan akses kamera. Buka melalui Chrome dan alamat HTTPS.');
+    }
+    if(typeof Html5Qrcode==='undefined'){
+      throw new Error('Pustaka pemindai QR belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+    }
+    if(!scanner) scanner=new Html5Qrcode('reader');
+    scanHandled=false;
+    await scanner.start(
+      {facingMode:'user'},
+      {fps:10,qrbox:{width:230,height:230},aspectRatio:1.0},
+      onScanSuccess,
+      function(){}
+    );
+    $('stopScan').classList.remove('hidden');
+    $('startScan').classList.add('hidden');
+    message('Kamera depan aktif. Silakan arahkan QR Code siswa ke kamera.','ok');
+  }catch(e){
+    message('Kamera QR gagal dibuka: '+(e.name||'Error')+' - '+(e.message||String(e)), 'err');
+    $('startScan').classList.remove('hidden');
+    $('startScan').disabled=false;
+  }finally{
+    scanStarting=false;
+  }
+}
+
+async function stopScanner(){
+  try{
+    if(scanner && scanner.isScanning) await scanner.stop();
+  }catch(e){}
+  $('stopScan').classList.add('hidden');
+  $('startScan').classList.remove('hidden');
+  $('startScan').disabled=false;
+}
+
+async function onScanSuccess(decodedText){
+  if(scanHandled) return;
+  scanHandled=true;
+  await stopScanner();
+  clearMessage();
+  const qr=String(decodedText).trim();
+
+  google.script.run
+    .withSuccessHandler(async student=>{
+      if(!student || !student.qrId){
+        scanHandled=false;
+        message('Data QR tidak ditemukan. Periksa QR_ID pada DATA_SISWA.','err');
+        return;
+      }
+      currentStudent=student;
+      $('studentName').textContent=student.nama||'';
+      $('studentClass').textContent=student.kelas||'';
+      $('studentNis').textContent=student.nis||'';
+      $('studentSession').textContent=selectedSession;
+      $('studentCard').classList.add('show');
+      $('photoCard').classList.add('show');
+      $('sendSection').classList.add('show');
+      resetPhoto();
+      message('QR berhasil dikenali. Menyalakan kamera depan untuk swafoto...','ok');
+      await openSelfieCamera();
+    })
+    .withFailureHandler(err=>{
+      scanHandled=false;
+      message(err.message||String(err),'err');
+      $('startScan').classList.remove('hidden');
+      $('startScan').disabled=false;
+    })
+    .getStudent(qr);
+}
+
+async function openSelfieCamera(){
+  try{
+    stopSelfie();
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error('Akses kamera tidak tersedia. Gunakan Chrome melalui HTTPS.');
+    }
+    selfieStream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}},
+      audio:false
+    });
+    $('video').srcObject=selfieStream;
+    $('video').classList.remove('hidden');
+    $('preview').classList.add('hidden');
+    $('cameraHint').classList.add('hidden');
+    await $('video').play();
+    $('takePhoto').classList.remove('hidden');
+    $('openCamera').textContent='Buka Ulang Kamera';
+  }catch(e){
+    message('Kamera depan gagal dibuka: '+(e.name||'Error')+' - '+(e.message||String(e)), 'err');
+    $('cameraHint').textContent='Kamera belum aktif. Tekan Buka Kamera Depan.';
+    $('cameraHint').classList.remove('hidden');
+  }
+}
+
+function takeSelfie(){
+  const v=$('video');
+  const c=$('canvas');
+  if(!v.videoWidth){
+    message('Kamera belum siap. Tunggu beberapa detik lalu coba lagi.','err');
+    return;
+  }
+  const w=Math.min(v.videoWidth,900);
+  const h=Math.round(v.videoHeight*(w/v.videoWidth));
+  c.width=w;c.height=h;
+  c.getContext('2d').drawImage(v,0,0,w,h);
+  selfieData=c.toDataURL('image/jpeg',.78);
+  $('preview').src=selfieData;
+  $('preview').classList.remove('hidden');
+  $('video').classList.add('hidden');
+  stopSelfie();
+  $('takePhoto').classList.add('hidden');
+  $('sendBtn').disabled=false;
+  message('Swafoto siap. Tekan KIRIM ABSENSI satu kali.','ok');
+}
+
+function stopSelfie(){
+  if(selfieStream){
+    selfieStream.getTracks().forEach(t=>t.stop());
+    selfieStream=null;
+  }
+}
+
+function resetPhoto(){
+  selfieData='';
+  $('preview').src='';
+  $('preview').classList.add('hidden');
+  $('video').classList.add('hidden');
+  $('cameraHint').textContent='Kamera depan belum dibuka';
+  $('cameraHint').classList.remove('hidden');
+  $('takePhoto').classList.add('hidden');
+  $('sendBtn').disabled=true;
+  $('openCamera').textContent='Buka Kamera Depan';
+  stopSelfie();
+}
+
+function sendAttendance(){
+  if(busy || !currentStudent || !selfieData) return;
+  busy=true;
+  $('sendBtn').disabled=true;
+  $('sendBtn').textContent='MENGIRIM...';
+
+  google.script.run
+    .withSuccessHandler(res=>{
+      message('BERHASIL! '+(res.nama||currentStudent.nama)+
+        ' • Kelas '+(res.kelas||currentStudent.kelas)+
+        ' • '+(res.session||selectedSession)+
+        (res.jam?' • '+res.jam:'')+
+        '. Data dan foto sudah tersimpan.','ok');
+      $('sendBtn').textContent='ABSENSI TERSIMPAN';
+      currentStudent=null;
+      selfieData='';
+      setTimeout(()=>resetForm(),3500);
+    })
+    .withFailureHandler(err=>{
+      message(err.message||String(err),'err');
+      busy=false;
+      $('sendBtn').disabled=false;
+      $('sendBtn').textContent='✓ KIRIM ABSENSI';
+    })
+    .submitAttendance({
+      qrId:currentStudent.qrId,
+      session:selectedSession,
+      photo:selfieData
+    });
+}
+
+function resetForm(){
+  busy=false;
+  $('sendBtn').textContent='✓ KIRIM ABSENSI';
+  $('sendBtn').disabled=true;
+  $('studentCard').classList.remove('show');
+  $('photoCard').classList.remove('show');
+  $('sendSection').classList.remove('show');
+  resetPhoto();
+  scanHandled=false;
+  startScanner();
+}
+
+window.addEventListener('beforeunload',()=>{
+  stopSelfie();
+  if(scanner && scanner.isScanning) scanner.stop();
+});
+
+/* Kamera depan diminta otomatis saat halaman selesai dimuat.
+   Chrome tetap dapat meminta izin kamera kepada pengguna. */
+window.addEventListener('load',()=>{
+  setTimeout(()=>startScanner(),700);
+});
+</script>
+</body>
+</html>
