@@ -1,0 +1,12 @@
+
+{
+  "name": "Absensi SMA PGRI Citra Cikidang",
+  "short_name": "Absensi SMA",
+  "description": "Aplikasi Absensi Digital Siswa SMA PGRI Citra Cikidang",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f5fb",
+  "theme_color": "#123d78"
+}
