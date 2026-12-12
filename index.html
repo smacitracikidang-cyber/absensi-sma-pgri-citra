@@ -46,6 +46,20 @@
     <div class="date" id="clock">Memuat tanggal...</div>
   </header>
 
+  <!-- FITUR REKAP HARIAN: ditambahkan tanpa mengubah alur scan dan selfie -->
+  <section class="card">
+    <button class="primary" id="btnRekap" type="button" onclick="toggleRekap()">📊 REKAP ABSENSI</button>
+  </section>
+
+  <section class="card hidden" id="panelRekap">
+    <div class="label">REKAP ABSENSI HARIAN</div>
+    <label for="recapDate" style="display:block;font-size:13px;font-weight:bold;margin-bottom:7px">Pilih tanggal:</label>
+    <input type="date" id="recapDate" style="width:100%;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;font-size:15px">
+    <button class="primary" id="loadRecap" type="button" onclick="loadRecap()">TAMPILKAN REKAP</button>
+    <div id="recapSummary" style="margin-top:14px;font-size:13px;line-height:1.7"></div>
+    <div id="recapTable" style="margin-top:12px;overflow-x:auto"></div>
+  </section>
+
   <section class="card">
     <div class="label">1. PILIH JENIS ABSENSI</div>
     <div class="sessions">
@@ -356,6 +370,74 @@ function sendAttendance(){
     $('sendBtn').disabled=false;
     $('sendBtn').textContent='✓ KIRIM ABSENSI';
   });
+}
+
+// ===== REKAP ABSENSI HARIAN =====
+function todayJakarta(){
+  const parts=new Intl.DateTimeFormat('en-CA',{
+    timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'
+  }).formatToParts(new Date());
+  const v={};
+  parts.forEach(p=>{if(p.type!=='literal')v[p.type]=p.value;});
+  return `${v.year}-${v.month}-${v.day}`;
+}
+
+function toggleRekap(){
+  const panel=$('panelRekap');
+  const buka=panel.classList.contains('hidden');
+  panel.classList.toggle('hidden',!buka);
+  if(buka && !$('recapDate').value) $('recapDate').value=todayJakarta();
+}
+
+function addRecapCell(row,text,isHeader){
+  const cell=document.createElement(isHeader?'th':'td');
+  cell.textContent=text==null?'':String(text);
+  cell.style.cssText='border:1px solid #dbe5f1;padding:8px;text-align:left;white-space:nowrap;font-size:12px;';
+  if(isHeader) cell.style.background='#eaf3ff';
+  row.appendChild(cell);
+}
+
+async function loadRecap(){
+  const tanggal=$('recapDate').value;
+  if(!tanggal){
+    $('recapSummary').textContent='Silakan pilih tanggal terlebih dahulu.';
+    $('recapTable').replaceChildren();
+    return;
+  }
+  const tombol=$('loadRecap');
+  tombol.disabled=true;
+  tombol.textContent='MEMUAT REKAP...';
+  $('recapSummary').textContent='Mengambil data absensi...';
+  $('recapTable').replaceChildren();
+  try{
+    const hasil=await callApi({action:'recap',tanggal});
+    if(!hasil || !hasil.ok) throw new Error(hasil && hasil.error ? hasil.error : 'Rekap tidak dapat dimuat.');
+    $('recapSummary').textContent=`Tanggal: ${hasil.tanggal} | Siswa masuk: ${hasil.jumlahMasuk} | Siswa pulang: ${hasil.jumlahPulang} | Total catatan: ${hasil.jumlahData}`;
+    const data=Array.isArray(hasil.data)?hasil.data:[];
+    if(data.length===0){
+      $('recapTable').textContent='Belum ada data absensi pada tanggal tersebut.';
+      return;
+    }
+    const table=document.createElement('table');
+    table.style.cssText='width:100%;border-collapse:collapse;';
+    const thead=document.createElement('thead');
+    const hr=document.createElement('tr');
+    ['No','Jam','Nama Siswa','Kelas','Sesi','Status'].forEach(v=>addRecapCell(hr,v,true));
+    thead.appendChild(hr);table.appendChild(thead);
+    const tbody=document.createElement('tbody');
+    data.forEach((item,index)=>{
+      const tr=document.createElement('tr');
+      [index+1,item.jam,item.nama,item.kelas,item.sesi,item.status].forEach(v=>addRecapCell(tr,v,false));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    $('recapTable').appendChild(table);
+  }catch(err){
+    $('recapSummary').textContent='Gagal memuat rekap: '+(err.message||String(err));
+  }finally{
+    tombol.disabled=false;
+    tombol.textContent='TAMPILKAN REKAP';
+  }
 }
 
 function resetForm(){
